@@ -1,6 +1,7 @@
 package agendador.agendadortarefas.infraestructure.handler;
 
 import agendador.agendadortarefas.exception.TarefaNotFound;
+import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
@@ -41,6 +42,14 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(
                 new GlobalErrorMessage(HttpStatus.BAD_REQUEST, errorMessage.toString())
+        );
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<GlobalErrorMessage> constraintViolationHandler(ConstraintViolationException ex){
+        String messagesError = ex.getConstraintViolations().toString();
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(
+                new GlobalErrorMessage(HttpStatus.BAD_REQUEST, messagesError)
         );
     }
 }

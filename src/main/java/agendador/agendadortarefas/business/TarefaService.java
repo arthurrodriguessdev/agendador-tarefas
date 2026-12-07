@@ -1,5 +1,6 @@
 package agendador.agendadortarefas.business;
 
+import agendador.agendadortarefas.business.ai.interfaces.TarefaGerador;
 import agendador.agendadortarefas.business.dto.tarefa.TarefaAdicionarDTO;
 import agendador.agendadortarefas.business.dto.tarefa.TarefaAtualizarDTO;
 import agendador.agendadortarefas.business.dto.tarefa.TarefaResponseDTO;
@@ -9,12 +10,16 @@ import agendador.agendadortarefas.infraestructure.entity.Tarefa;
 import agendador.agendadortarefas.infraestructure.enums.StatusNotificacaoEnum;
 import agendador.agendadortarefas.infraestructure.messaging.TaskPublisher;
 import agendador.agendadortarefas.infraestructure.repository.TarefaRepository;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 @RequiredArgsConstructor
 @Service
@@ -24,6 +29,8 @@ public class TarefaService {
     private final TarefaMapper tarefaMapper;
     private final TaskPublisher taskPublisher;
     private final UsuarioService usuarioService;
+    private final TarefaGerador tarefaGerador;
+    private final Validator validator;
 
     private Tarefa getTarefaById(Long id, String email) {
         return tarefaRepository.findByIdAndEmailUsuario(id, email).orElseThrow(
@@ -164,5 +171,29 @@ public class TarefaService {
         tarefasNotificar.forEach(tarefa -> {
             taskPublisher.publisher(TaskPublisher.NEXT_TASK_TOPIC, tarefa);
         });
+    }
+
+    /***
+     * Realiza a orquestração para a criação de uma nova tarefa
+     * a partir de um prompt enviado pelo usuário por meio da interface (front)
+     *
+     * @param prompt prompt enviado pelo usuário
+     * @param token token bearer
+     * @return nova tarefa que foi criada
+     * @exception ConstraintViolationException erro ao realizar as validações definidas no DTO
+     * @exception IllegalStateException valor nulo do retorno da geração da tarefa via IA
+     */
+    public TarefaResponseDTO gerarTarefaAI(String prompt, String token){
+        TarefaAdicionarDTO tarefaAdicionarDTO = tarefaGerador.gerar(prompt);
+        if(tarefaAdicionarDTO == null){
+            throw new IllegalStateException("Não foi possível gerar a tarefa via IA. Verfique o prompt e tente novamente mais tarde.");
+        }
+
+        Set<ConstraintViolation<TarefaAdicionarDTO>> camposInvalidos = validator.validate(tarefaAdicionarDTO);
+        if(!camposInvalidos.isEmpty()){
+            throw new ConstraintViolationException(camposInvalidos);
+        }
+
+        return adicionarTarefa(tarefaAdicionarDTO, token);
     }
 }

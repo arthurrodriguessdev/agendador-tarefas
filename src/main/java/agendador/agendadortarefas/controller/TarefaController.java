@@ -134,4 +134,11 @@ public class TarefaController {
         tarefaService.notificarProximasTarefas(token);
         return ResponseEntity.ok().build();
     }
+
+    @PostMapping("/gerar")
+    public ResponseEntity<TarefaResponseDTO> gerarTarefaAI(
+            @RequestBody String prompt,
+            @RequestHeader("Authorization") String token){
+        return ResponseEntity.status(HttpStatus.CREATED).body(tarefaService.gerarTarefaAI(prompt, token));
+    }
 }
