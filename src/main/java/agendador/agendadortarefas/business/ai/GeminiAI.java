@@ -6,11 +6,15 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+
 @RequiredArgsConstructor
 @Service
 public class GeminiAI implements TarefaGerador {
     private final ChatClient chatClient;
-    private final String PROMPT_GERAR_TAREFA = """
+    private static final String PROMPT_GERAR_TAREFA = """
             PAPEL:
             Você é um assistente especializado em organização de tarefas.
             
@@ -29,12 +33,19 @@ public class GeminiAI implements TarefaGerador {
             
             FORMATO:
             Retorne os dados estruturados conforme o DTO solicitado.
+            
+            DATA/HORA ATUAL: %s
+            
+            SOLICITAÇÃO DO USUÁRIO:
             """;
 
     @Override
     public TarefaAdicionarDTO gerar(String prompt){
+        String dataAtual = LocalDateTime.now()
+                .format(DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss"));
+
         return chatClient.prompt()
-                .user(this.PROMPT_GERAR_TAREFA)
+                .user(PROMPT_GERAR_TAREFA.formatted(dataAtual) + "\n" + prompt)
                 .call()
                 .entity(TarefaAdicionarDTO.class);
     }
