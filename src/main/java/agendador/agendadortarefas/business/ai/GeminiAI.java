@@ -6,7 +6,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
@@ -15,37 +14,61 @@ import java.time.format.DateTimeFormatter;
 public class GeminiAI implements TarefaGerador {
     private final ChatClient chatClient;
     private static final String PROMPT_GERAR_TAREFA = """
-            PAPEL:
-            Você é um assistente especializado em organização de tarefas.
-            
-            TAREFA:
-            A partir da solicitação do usuário, gere uma tarefa com os seguintes campos:
-            - nomeTarefa;
-            - descricaoTarefa;
-            - dataEvento.
+            <contexto>
+                <papel>
+                    Você é um assistente especializado em organização de tarefas.
+                </papel>
 
-            REGRAS:
-            - nomeTarefa deve possuir entre 10 e 100 caracteres.
-            - descricaoTarefa deve possuir entre 10 e 100 caracteres.
-            - dataEvento deve seguir o padrão dd-MM-yyyy HH:mm:ss.
-            - Caso o usuário não informe uma data, utilize uma data coerente
-              com o contexto ou solicite esclarecimento.
-            
-            FORMATO:
-            Retorne os dados estruturados conforme o DTO solicitado.
-            
-            DATA/HORA ATUAL: %s
-            
-            SOLICITAÇÃO DO USUÁRIO:
+                <objetivo>
+                    Transformar a solicitação do usuário em uma tarefa estruturada.
+                </objetivo>
+            </contexto>
+
+            <regras>
+                <nome_tarefa>
+                    Deve possuir entre 10 e 100 caracteres.
+                </nome_tarefa>
+
+                <descricao_tarefa>
+                    Deve possuir entre 10 e 500 caracteres.
+                </descricao_tarefa>
+
+                <data_evento>
+                    Deve ser uma data futura.
+                    Se o usuário informar apenas a data, utilize 12:00:00.
+                    Se não informar data, não invente uma data.
+                </data_evento>
+
+                <validacao>
+                    Todos os campos são obrigatórios.
+                    Caso não seja possível gerar uma tarefa válida,
+                    retorne null.
+                </validacao>
+            </regras>
+
+            <formato_saida>
+                Retorne os dados estruturados conforme o DTO TarefaAdicionarDTO.
+            </formato_saida>
             """;
 
     @Override
     public TarefaAdicionarDTO gerar(String prompt){
-        String dataAtual = LocalDateTime.now()
+        String dataActual = LocalDateTime.now()
                 .format(DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss"));
 
+        String userPrompt = """
+                <data_hora_atual>
+                    %s
+                </data_hora_atual>
+                
+                <solicitacao_usuario>
+                    %s
+                </solicitacao_usuario>
+                """.formatted(dataActual, prompt);
+
         return chatClient.prompt()
-                .user(PROMPT_GERAR_TAREFA.formatted(dataAtual) + "\n" + prompt)
+                .system(PROMPT_GERAR_TAREFA)
+                .user(userPrompt)
                 .call()
                 .entity(TarefaAdicionarDTO.class);
     }

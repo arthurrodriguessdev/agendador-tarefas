@@ -52,4 +52,11 @@ public class GlobalExceptionHandler {
                 new GlobalErrorMessage(HttpStatus.BAD_REQUEST, messagesError)
         );
     }
+
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<GlobalErrorMessage> illegalStateHandler(IllegalStateException ex){
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(
+                new GlobalErrorMessage(HttpStatus.BAD_REQUEST, ex.getMessage())
+        );
+    }
 }

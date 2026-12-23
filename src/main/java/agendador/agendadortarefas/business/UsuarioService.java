@@ -11,6 +11,6 @@ public class UsuarioService {
     private final JwtUtil jwtUtil;
 
     String getEmailUsuario(String token) {
-        return jwtUtil.extractUsername(TokenUtil.normalizarToken(token));
+        return jwtUtil.extractUsername(TokenUtil.removerBearer(token));
     }
 }
