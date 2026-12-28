@@ -4,10 +4,12 @@ import agendador.agendadortarefas.business.ai.interfaces.TarefaGerador;
 import agendador.agendadortarefas.business.dto.tarefa.TarefaAdicionarDTO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 
 @RequiredArgsConstructor
 @Service
@@ -35,6 +37,7 @@ public class GeminiAI implements TarefaGerador {
 
                 <data_evento>
                     Deve ser uma data futura.
+                    Utilize obrigatoriamente o formato dd-MM-yyyy HH:mm:ss.
                     Se o usuário informar apenas a data, utilize 12:00:00.
                     Se não informar data, não invente uma data.
                 </data_evento>
@@ -42,8 +45,17 @@ public class GeminiAI implements TarefaGerador {
                 <validacao>
                     Todos os campos são obrigatórios.
                     Caso não seja possível gerar uma tarefa válida,
-                    retorne null.
-                </validacao>
+                    retorne uma lista vazia.
+                </validacao>           
+
+                <multiplas_tarefas>
+                    Identifique todas as atividades distintas mencionadas pelo usuário.
+                    Gere uma tarefa para cada atividade identificada.
+                    Mesmo quando houver apenas uma atividade, retorne uma lista
+                    contendo uma única tarefa.
+                    Não divida uma mesma atividade em várias tarefas sem necessidade.
+                </multiplas_tarefas>
+                
             </regras>
 
             <formato_saida>
@@ -52,7 +64,7 @@ public class GeminiAI implements TarefaGerador {
             """;
 
     @Override
-    public TarefaAdicionarDTO gerar(String prompt){
+    public List<TarefaAdicionarDTO> gerar(String prompt){
         String dataActual = LocalDateTime.now()
                 .format(DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss"));
 
@@ -70,6 +82,6 @@ public class GeminiAI implements TarefaGerador {
                 .system(PROMPT_GERAR_TAREFA)
                 .user(userPrompt)
                 .call()
-                .entity(TarefaAdicionarDTO.class);
+                .entity(new ParameterizedTypeReference<List<TarefaAdicionarDTO>>(){});
     }
 }

@@ -20,14 +20,53 @@ public class Tarefa {
 
     @Column(name = "nome_tarefa", length = 100)
     private String nomeTarefa;
+
     @Column(name = "descricao_tarefa")
     private String descricaoTarefa;
+
     @Column(name = "data_criacao")
     private LocalDateTime dataCriacao;
+
     @Column(name = "data_evento")
     private LocalDateTime dataEvento;
+
     @Column(name = "email_usuario")
     private String emailUsuario;
+
+    @Enumerated(EnumType.STRING)
     @Column(name = "status")
     private StatusNotificacaoEnum status;
+
+    /**
+     * Altera o status de uma tarefa de 'Cancelada' para 'Pendente',
+     * desde que ela esteja a pelo menos 1 hora do horário do evento.
+     *
+     * @throws IllegalStateException quando a tarefa não estiver cancelada
+     * ou não possuir pelo menos 1 hora de antecedência.
+     */
+    public void reativar(){
+        if(!this.status.equals(StatusNotificacaoEnum.CANCELADO)){
+            throw new IllegalStateException("Não é possível reativar uma tarefa que está pendente ou já foi notificada.");
+        }
+
+        // Considera um intervalo de 1h
+        if(LocalDateTime.now().plusHours(1).isAfter(this.dataEvento)){
+            throw new IllegalStateException("Não é possível reativar uma tarefa com menos de 1 hora de antecedência.");
+        }
+
+        this.status = StatusNotificacaoEnum.PENDENTE;
+    }
+
+    /**
+     * Altera o status de uma tarefa de 'Pendente' para 'Cancelada'.
+     *
+     * @throws IllegalStateException quando a tarefa já estiver cancelada ou notificada.
+     */
+    public void cancelar(){
+        if(!this.status.equals(StatusNotificacaoEnum.PENDENTE)){
+            throw new IllegalStateException("Não é possível cancelar uma tarefa que já foi cancelada ou notificada.");
+        }
+
+        this.status = StatusNotificacaoEnum.CANCELADO;
+    }
 }

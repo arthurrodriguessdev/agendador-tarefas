@@ -4,7 +4,6 @@ import agendador.agendadortarefas.business.TarefaService;
 import agendador.agendadortarefas.business.dto.tarefa.TarefaAdicionarDTO;
 import agendador.agendadortarefas.business.dto.tarefa.TarefaAtualizarDTO;
 import agendador.agendadortarefas.business.dto.tarefa.TarefaResponseDTO;
-import agendador.agendadortarefas.infraestructure.enums.StatusNotificacaoEnum;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -107,19 +106,36 @@ public class TarefaController {
     /**
      * Altera o status de uma tarefa pertencente ao usuário autenticado.
      *
-     * @param status novo status da notificação
      * @param id identificador da tarefa
      * @param token token bearer do cabeçalho Authorization
-     * @return tarefa atualizada
+     * @return HTTP 200 após o cancelamento da tarefa
      */
-    @PatchMapping("/{id}")
-    public ResponseEntity<TarefaResponseDTO> atualizarStatusTarefa(
-            @RequestParam("status") StatusNotificacaoEnum status,
+    @PatchMapping("/{id}/cancelar")
+    public ResponseEntity<Void> cancelarTarefa(
             @PathVariable Long id,
             @RequestHeader("Authorization") String token
-    ) {
-        return ResponseEntity.ok(tarefaService.alterarStatus(status, id, token));
+    ){
+        tarefaService.cancelarTarefa(id, token);
+        return ResponseEntity.noContent().build();
     }
+
+    /**
+     * Reativa uma tarefa cancelada pertencente ao usuário autenticado,
+     * alterando seu status para 'Pendente'.
+     *
+     * @param id identificador da tarefa
+     * @param token token bearer do cabeçalho Authorization
+     * @return HTTP 204 após a reativação da tarefa
+     */
+    @PatchMapping("/{id}/reativar")
+    public ResponseEntity<Void> reativarTarefa(
+            @PathVariable Long id,
+            @RequestHeader("Authorization") String token
+    ){
+        tarefaService.reativarTarefa(id, token);
+        return ResponseEntity.noContent().build();
+    }
+
 
     /**
      * Solicita a publicação das tarefas pendentes do usuário autenticado previstas para a próxima hora.
@@ -136,7 +152,7 @@ public class TarefaController {
     }
 
     @PostMapping("/gerar")
-    public ResponseEntity<TarefaResponseDTO> gerarTarefaAI(
+    public ResponseEntity<List<TarefaResponseDTO>> gerarTarefaAI(
             @RequestBody String prompt,
             @RequestHeader("Authorization") String token){
         return ResponseEntity.status(HttpStatus.CREATED).body(tarefaService.gerarTarefaAI(prompt, token));

@@ -16,6 +16,7 @@ import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -101,18 +102,32 @@ public class TarefaService {
     }
 
     /**
-     * Altera o status de uma tarefa pertencente ao usuário autenticado.
+     * Altera o status de uma tarefa para 'Cancelada'.
      *
-     * @param status novo status da notificação
      * @param id identificador da tarefa
      * @param token token bearer
-     * @return tarefa atualizada
      * @throws TarefaNotFound quando a tarefa não existe ou não pertence ao usuário
+     * @throws IllegalStateException quando a tarefa não estiver pendente
      */
-    public TarefaResponseDTO alterarStatus(StatusNotificacaoEnum status, Long id, String token) {
+    @Transactional
+    public void cancelarTarefa(Long id, String token) {
         Tarefa tarefa = getTarefaById(id, usuarioService.getEmailUsuario(token));
-        tarefa.setStatus(status);
-        return tarefaMapper.toTarefaResponseDTO(tarefaRepository.save(tarefa));
+        tarefa.cancelar();
+    }
+
+    /**
+     * Reativa uma tarefa cancelada, alterando seu status para 'Pendente',
+     * desde que respeite a antecedência mínima de 1 hora do evento.
+     *
+     * @param id identificador da tarefa
+     * @param token token bearer
+     * @throws TarefaNotFound quando a tarefa não existe ou não pertence ao usuário
+     * @throws IllegalStateException quando a tarefa não puder ser reativada
+     */
+    @Transactional
+    public void reativarTarefa(Long id, String token) {
+        Tarefa tarefa = getTarefaById(id, usuarioService.getEmailUsuario(token));
+        tarefa.reativar();
     }
 
     /**
@@ -173,27 +188,32 @@ public class TarefaService {
         });
     }
 
-    /***
-     * Realiza a orquestração para a criação de uma nova tarefa
-     * a partir de um prompt enviado pelo usuário por meio da interface (front)
+    /**
+     * Gera uma ou mais tarefas a partir de um prompt utilizando inteligência artificial,
+     * valida os dados gerados e persiste as tarefas no banco de dados.
      *
-     * @param prompt prompt enviado pelo usuário
-     * @param token token bearer
-     * @return nova tarefa que foi criada
-     * @exception ConstraintViolationException erro ao realizar as validações definidas no DTO
-     * @exception IllegalStateException valor nulo do retorno da geração da tarefa via IA
+     * @param prompt descrição das tarefas que devem ser geradas
+     * @param token token de autenticação do usuário
+     * @return lista de tarefas criadas
      */
-    public TarefaResponseDTO gerarTarefaAI(String prompt, String token){
-        TarefaAdicionarDTO tarefaAdicionarDTO = tarefaGerador.gerar(prompt);
-        if(tarefaAdicionarDTO == null){
-            throw new IllegalStateException("Não foi possível gerar a tarefa via IA. Verfique o prompt e tente novamente mais tarde.");
+    public List<TarefaResponseDTO> gerarTarefaAI(String prompt, String token){
+        List<TarefaAdicionarDTO> tarefaAdicionarDTOList = tarefaGerador.gerar(prompt);
+        if(tarefaAdicionarDTOList == null || tarefaAdicionarDTOList.isEmpty()){
+            throw new IllegalStateException(
+                    "Não conseguimos identificar tarefas válidas na sua solicitação. Reformule o prompt com mais detalhes e tente novamente."
+            );
         }
 
-        Set<ConstraintViolation<TarefaAdicionarDTO>> camposInvalidos = validator.validate(tarefaAdicionarDTO);
-        if(!camposInvalidos.isEmpty()){
-            throw new ConstraintViolationException(camposInvalidos);
-        }
+        // Verificando as regras definidas no DTO
+        tarefaAdicionarDTOList.forEach(tarefa ->{
+            Set<ConstraintViolation<TarefaAdicionarDTO>> camposInvalidos = validator.validate(tarefa);
+            if(!camposInvalidos.isEmpty()) {
+                throw new ConstraintViolationException(camposInvalidos);
+            }
+        });
 
-        return adicionarTarefa(tarefaAdicionarDTO, token);
+        return tarefaAdicionarDTOList.stream()
+                .map(tarefaAdicionar->adicionarTarefa(tarefaAdicionar, token))
+                .toList();
     }
 }
