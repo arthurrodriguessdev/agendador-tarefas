@@ -69,4 +69,17 @@ public class Tarefa {
 
         this.status = StatusNotificacaoEnum.CANCELADO;
     }
+
+    /**
+     * Altera o status de uma tarefa de 'Pendente' para 'Notificada'.
+     *
+     * @throws IllegalStateException quando a tarefa não estiver pendente de notificação
+     */
+    public void marcarNotificacaoComoEnviada(){
+        if(!this.status.equals(StatusNotificacaoEnum.PENDENTE)){
+            throw new IllegalStateException("Não é possível marcar uma tarefa como notificada se ela não estiver pendente.");
+        }
+
+        this.status = StatusNotificacaoEnum.NOTIFICADO;
+    }
 }

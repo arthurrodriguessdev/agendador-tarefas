@@ -33,8 +33,14 @@ public class TarefaService {
     private final TarefaGerador tarefaGerador;
     private final Validator validator;
 
-    private Tarefa getTarefaById(Long id, String email) {
+    private Tarefa getTarefaByIdAndEmail(Long id, String email) {
         return tarefaRepository.findByIdAndEmailUsuario(id, email).orElseThrow(
+                () -> new TarefaNotFound("Tarefa com ID " + id + " não encontrada.")
+        );
+    }
+
+    private Tarefa getTarefaById(Long id) {
+        return tarefaRepository.findById(id).orElseThrow(
                 () -> new TarefaNotFound("Tarefa com ID " + id + " não encontrada.")
         );
     }
@@ -97,8 +103,8 @@ public class TarefaService {
      * @param token token bearer
      * @throws TarefaNotFound quando a tarefa não existe ou não pertence ao usuário
      */
-    public void deletarTarefa(Long id, String token) {
-        tarefaRepository.delete(getTarefaById(id, usuarioService.getEmailUsuario(token)));
+    public void deletarTarefa(Long id, String token){
+        tarefaRepository.delete(getTarefaByIdAndEmail(id, usuarioService.getEmailUsuario(token)));
     }
 
     /**
@@ -110,8 +116,8 @@ public class TarefaService {
      * @throws IllegalStateException quando a tarefa não estiver pendente
      */
     @Transactional
-    public void cancelarTarefa(Long id, String token) {
-        Tarefa tarefa = getTarefaById(id, usuarioService.getEmailUsuario(token));
+    public void cancelarTarefa(Long id, String token){
+        Tarefa tarefa = getTarefaByIdAndEmail(id, usuarioService.getEmailUsuario(token));
         tarefa.cancelar();
     }
 
@@ -125,9 +131,27 @@ public class TarefaService {
      * @throws IllegalStateException quando a tarefa não puder ser reativada
      */
     @Transactional
-    public void reativarTarefa(Long id, String token) {
-        Tarefa tarefa = getTarefaById(id, usuarioService.getEmailUsuario(token));
+    public void reativarTarefa(Long id, String token){
+        Tarefa tarefa = getTarefaByIdAndEmail(id, usuarioService.getEmailUsuario(token));
         tarefa.reativar();
+    }
+
+    /**
+     * Marca uma tarefa 'Pendente' como 'Notificada'
+     * Este método é invocado logo após o usuário ter sido notificado via e-mail
+     *
+     * @param id identificador da tarefa
+     * @throws TarefaNotFound quando a tarefa não existe ou não pertence ao usuário
+     * @throws IllegalStateException quando a tarefa não puder ser marcada como 'Notificada'
+     */
+    @Transactional
+    public void marcarNotificacaoComoEnviada(Long id){
+        log.info("Solicitada atualização do status de notificação da tarefa ID: {}", id);
+
+        Tarefa tarefa = getTarefaById(id);
+        tarefa.marcarNotificacaoComoEnviada();
+
+        log.info("Status da tarefa ID: {} atualizado para NOTIFICADO", id);
     }
 
     /**
@@ -140,7 +164,7 @@ public class TarefaService {
      * @throws TarefaNotFound quando a tarefa não existe ou não pertence ao usuário
      */
     public TarefaResponseDTO atualizarDadosTarefa(TarefaAtualizarDTO tarefaAtualizarDTO, Long id, String token) {
-        Tarefa tarefa = getTarefaById(id, usuarioService.getEmailUsuario(token));
+        Tarefa tarefa = getTarefaByIdAndEmail(id, usuarioService.getEmailUsuario(token));
 
         // Atualizando os dados da tarefa
         if(tarefaAtualizarDTO.nomeTarefa() != null && !tarefaAtualizarDTO.nomeTarefa().isBlank()){
@@ -158,18 +182,16 @@ public class TarefaService {
         return tarefaMapper.toTarefaResponseDTO(tarefaRepository.save(tarefa));
     }
 
-    private List<TarefaResponseDTO> getTarefasNotificar(String token) {
-        LocalDateTime horaAtual = LocalDateTime.now();
-        LocalDateTime horaAtualMaisUma = horaAtual.plusHours(1);
-        List<TarefaResponseDTO> tarefasPeriodo = buscarTarefasPorIntervaloDatas(
-                horaAtual,
-                horaAtualMaisUma,
-                token
+    private List<TarefaResponseDTO> getTarefasNotificar() {
+        LocalDateTime dataInicio = LocalDateTime.now();
+        LocalDateTime dataFim = dataInicio.plusHours(1);
+        return tarefaMapper.toTarefasResponseDTO(
+                tarefaRepository.findByDataEventoBetweenAndStatus(
+                        dataInicio,
+                        dataFim,
+                        StatusNotificacaoEnum.PENDENTE
+                )
         );
-
-        return tarefasPeriodo.stream()
-                .filter(tarefa -> tarefa.status() == StatusNotificacaoEnum.PENDENTE)
-                .toList();
     }
 
     /**
@@ -179,13 +201,16 @@ public class TarefaService {
      * @param token token bearer
      */
     public void notificarProximasTarefas(String token) {
-        log.info("Iniciando processo de notificação das próximas tarefas");
-        List<TarefaResponseDTO> tarefasNotificar = getTarefasNotificar(token);
+        log.info("Iniciando processamento de notificações de próximas tarefas");
+        List<TarefaResponseDTO> tarefasNotificar = getTarefasNotificar();
         log.info("Quantidade de tarefas a notificar: {}", tarefasNotificar.size());
 
         tarefasNotificar.forEach(tarefa -> {
+            log.debug("Publicando evento de notificação para a tarefa ID: {}", tarefa.id());
             taskPublisher.publisher(TaskPublisher.NEXT_TASK_TOPIC, tarefa);
         });
+
+        log.info("Processamento de notificações de próximas tarefas finalizado");
     }
 
     /**

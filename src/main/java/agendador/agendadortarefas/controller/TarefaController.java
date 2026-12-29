@@ -136,6 +136,22 @@ public class TarefaController {
         return ResponseEntity.noContent().build();
     }
 
+    /**
+     * Marca uma tarefa como 'Notificada' após o envio do e-mail para o usuário
+     *
+     * @param id identificador da tarefa
+     * @param token token bearer do cabeçalho Authorization
+     * @return HTTP 204 após a alteração do status para 'Notificada' da tarefa
+     */
+    @PatchMapping("/{id}/notificada")
+    public ResponseEntity<Void> marcarNotificacaoComoEnviada(
+            @PathVariable Long id,
+            @RequestHeader("Authorization") String token
+    ){
+        tarefaService.marcarNotificacaoComoEnviada(id);
+        return ResponseEntity.noContent().build();
+    }
+
 
     /**
      * Solicita a publicação das tarefas pendentes do usuário autenticado previstas para a próxima hora.

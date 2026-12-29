@@ -1,6 +1,7 @@
 package agendador.agendadortarefas.infraestructure.repository;
 
 import agendador.agendadortarefas.infraestructure.entity.Tarefa;
+import agendador.agendadortarefas.infraestructure.enums.StatusNotificacaoEnum;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 import java.time.LocalDateTime;
@@ -14,6 +15,11 @@ public interface TarefaRepository extends JpaRepository<Tarefa, Long> {
             String email,
             LocalDateTime dataInicio,
             LocalDateTime dataFim
+    );
+    List<Tarefa> findByDataEventoBetweenAndStatus(
+            LocalDateTime dataInicio,
+            LocalDateTime dataFim,
+            StatusNotificacaoEnum status
     );
     Optional<Tarefa> findByIdAndEmailUsuario(Long id, String email);
 }
