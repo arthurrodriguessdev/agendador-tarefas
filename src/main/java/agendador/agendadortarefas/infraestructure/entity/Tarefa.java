@@ -82,4 +82,29 @@ public class Tarefa {
 
         this.status = StatusNotificacaoEnum.NOTIFICADO;
     }
+
+    /**
+     * Inicializa valores padrão de uma tarefa ao ser criada
+     *
+     * @param emailUsuario e-mail do usuário dono da tarefa
+     */
+    public void inicializar(String emailUsuario){
+        this.emailUsuario = emailUsuario;
+        this.dataCriacao = LocalDateTime.now();
+        this.status = StatusNotificacaoEnum.PENDENTE;
+    }
+
+    /**
+     * Atualiza os dados de uma tarefa, modificando somente os campos
+     * que receberam valores diferentes de null.
+     *
+     * @param nomeTarefa novo nome da tarefa, ou null para manter o atual.
+     * @param descricaoTarefa nova descrição da tarefa, ou null para manter a atual.
+     * @param dataEvento nova data do evento, ou null para manter a atual.
+     */
+    public void atualizar(String nomeTarefa, String descricaoTarefa, LocalDateTime dataEvento){
+        if(nomeTarefa != null) this.nomeTarefa = nomeTarefa;
+        if(descricaoTarefa != null) this.descricaoTarefa = descricaoTarefa;
+        if(dataEvento != null) this.dataEvento = dataEvento;
+    }
 }

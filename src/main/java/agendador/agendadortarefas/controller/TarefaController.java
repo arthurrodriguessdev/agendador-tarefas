@@ -162,8 +162,8 @@ public class TarefaController {
     @PostMapping("/proximas/notificar")
     public ResponseEntity<Void> notificarProximasTarefas(
             @RequestHeader("Authorization") String token
-    ) {
-        tarefaService.notificarProximasTarefas(token);
+    ){
+        tarefaService.notificarProximasTarefas();
         return ResponseEntity.ok().build();
     }
 

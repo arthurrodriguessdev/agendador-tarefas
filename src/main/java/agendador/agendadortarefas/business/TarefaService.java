@@ -52,14 +52,12 @@ public class TarefaService {
      * @param token token bearer
      * @return tarefa persistida
      */
+    @Transactional
     public TarefaResponseDTO adicionarTarefa(TarefaAdicionarDTO tarefaAdicionarDTO, String token) {
         String emailUsuario = usuarioService.getEmailUsuario(token);
         Tarefa tarefaAdicionar = tarefaMapper.toTarefa(tarefaAdicionarDTO);
 
-        // Setando valores que não são passados por parâmetros
-        tarefaAdicionar.setEmailUsuario(emailUsuario);
-        tarefaAdicionar.setDataCriacao(LocalDateTime.now());
-        tarefaAdicionar.setStatus(StatusNotificacaoEnum.PENDENTE);
+        tarefaAdicionar.inicializar(emailUsuario);
 
         TarefaResponseDTO tarefaCriada = tarefaMapper.toTarefaResponseDTO(tarefaRepository.save(tarefaAdicionar));
         taskPublisher.publisher(TaskPublisher.TASK_CREATED_TOPIC, tarefaCriada);
@@ -72,6 +70,7 @@ public class TarefaService {
      * @param token token bearer
      * @return tarefas do usuário ou uma lista vazia quando não houver tarefas
      */
+    @Transactional(readOnly = true)
     public List<TarefaResponseDTO> buscarTarefasPorEmail(String token) {
         String email = usuarioService.getEmailUsuario(token);
         return tarefaMapper.toTarefasResponseDTO(tarefaRepository.findByEmailUsuario(email));
@@ -85,6 +84,7 @@ public class TarefaService {
      * @param token token bearer
      * @return tarefas encontradas no período ou uma lista vazia
      */
+    @Transactional(readOnly = true)
     public List<TarefaResponseDTO> buscarTarefasPorIntervaloDatas(
             LocalDateTime dataInicio,
             LocalDateTime dataFim,
@@ -103,6 +103,7 @@ public class TarefaService {
      * @param token token bearer
      * @throws TarefaNotFound quando a tarefa não existe ou não pertence ao usuário
      */
+    @Transactional
     public void deletarTarefa(Long id, String token){
         tarefaRepository.delete(getTarefaByIdAndEmail(id, usuarioService.getEmailUsuario(token)));
     }
@@ -137,12 +138,12 @@ public class TarefaService {
     }
 
     /**
-     * Marca uma tarefa 'Pendente' como 'Notificada'
-     * Este método é invocado logo após o usuário ter sido notificado via e-mail
+     * Marca uma tarefa pendente como notificada.
+     * Este método é invocado após o envio do e-mail ao usuário.
      *
      * @param id identificador da tarefa
-     * @throws TarefaNotFound quando a tarefa não existe ou não pertence ao usuário
-     * @throws IllegalStateException quando a tarefa não puder ser marcada como 'Notificada'
+     * @throws TarefaNotFound quando a tarefa não existe
+     * @throws IllegalStateException quando a tarefa não estiver pendente
      */
     @Transactional
     public void marcarNotificacaoComoEnviada(Long id){
@@ -163,23 +164,16 @@ public class TarefaService {
      * @return tarefa atualizada
      * @throws TarefaNotFound quando a tarefa não existe ou não pertence ao usuário
      */
+    @Transactional
     public TarefaResponseDTO atualizarDadosTarefa(TarefaAtualizarDTO tarefaAtualizarDTO, Long id, String token) {
         Tarefa tarefa = getTarefaByIdAndEmail(id, usuarioService.getEmailUsuario(token));
+        tarefa.atualizar(
+                tarefaAtualizarDTO.nomeTarefa(),
+                tarefaAtualizarDTO.descricaoTarefa(),
+                tarefaAtualizarDTO.dataEvento()
+        );
 
-        // Atualizando os dados da tarefa
-        if(tarefaAtualizarDTO.nomeTarefa() != null && !tarefaAtualizarDTO.nomeTarefa().isBlank()){
-            tarefa.setNomeTarefa(tarefaAtualizarDTO.nomeTarefa());
-        }
-
-        if(tarefaAtualizarDTO.descricaoTarefa() != null && !tarefaAtualizarDTO.descricaoTarefa().isBlank()){
-            tarefa.setDescricaoTarefa(tarefaAtualizarDTO.descricaoTarefa());
-        }
-
-        if(tarefaAtualizarDTO.dataEvento() != null){
-            tarefa.setDataEvento(tarefaAtualizarDTO.dataEvento());
-        }
-
-        return tarefaMapper.toTarefaResponseDTO(tarefaRepository.save(tarefa));
+        return tarefaMapper.toTarefaResponseDTO(tarefa);
     }
 
     private List<TarefaResponseDTO> getTarefasNotificar() {
@@ -197,10 +191,8 @@ public class TarefaService {
     /**
      * Publica os eventos das tarefas pendentes previstas para a próxima hora
      * para consumo pelo serviço notificador.
-     *
-     * @param token token bearer
      */
-    public void notificarProximasTarefas(String token) {
+    public void notificarProximasTarefas() {
         log.info("Iniciando processamento de notificações de próximas tarefas");
         List<TarefaResponseDTO> tarefasNotificar = getTarefasNotificar();
         log.info("Quantidade de tarefas a notificar: {}", tarefasNotificar.size());
@@ -221,24 +213,30 @@ public class TarefaService {
      * @param token token de autenticação do usuário
      * @return lista de tarefas criadas
      */
-    public List<TarefaResponseDTO> gerarTarefaAI(String prompt, String token){
+    public List<TarefaResponseDTO> gerarTarefaAI(String prompt, String token) {
         List<TarefaAdicionarDTO> tarefaAdicionarDTOList = tarefaGerador.gerar(prompt);
-        if(tarefaAdicionarDTOList == null || tarefaAdicionarDTOList.isEmpty()){
+        if (tarefaAdicionarDTOList == null || tarefaAdicionarDTOList.isEmpty()) {
             throw new IllegalStateException(
                     "Não conseguimos identificar tarefas válidas na sua solicitação. Reformule o prompt com mais detalhes e tente novamente."
             );
         }
 
         // Verificando as regras definidas no DTO
-        tarefaAdicionarDTOList.forEach(tarefa ->{
+        tarefaAdicionarDTOList.forEach(tarefa -> {
             Set<ConstraintViolation<TarefaAdicionarDTO>> camposInvalidos = validator.validate(tarefa);
-            if(!camposInvalidos.isEmpty()) {
+
+            log.debug("Tarefa gerada pela IA: nome={}, data={}",
+                    tarefa.nomeTarefa(),
+                    tarefa.dataEvento()
+            );
+
+            if(!camposInvalidos.isEmpty()){
                 throw new ConstraintViolationException(camposInvalidos);
             }
         });
 
         return tarefaAdicionarDTOList.stream()
-                .map(tarefaAdicionar->adicionarTarefa(tarefaAdicionar, token))
+                .map(tarefaAdicionar -> adicionarTarefa(tarefaAdicionar, token))
                 .toList();
     }
 }
